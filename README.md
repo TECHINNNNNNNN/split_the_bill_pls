@@ -1,10 +1,18 @@
 # PlaDukKhlongToei
 
-A bill-splitting web app designed for Thai users. One person scans the receipt, everyone at the table picks what they ate, and each person pays their share by PromptPay QR. Friends only need the link. They don't need an account or an app.
+**Real-time, collaborative bill splitting, designed for Thai users.** Live at [pladuk.online](https://pladuk.online).
 
-We built it as a team of seven for the Software Engineering capstone at Chulalongkorn University (ISE), from February to May 2026. I was the lead developer: I designed the architecture and wrote the frontend, backend and deployment.
+The whole table opens one link and splits the bill together. Every tap shows up on every phone at once, like a shared FigJam board, so nobody stands outside the restaurant waiting while one person types everything in. A table finishes in a minute or two instead of ten. Friends need only the link: no account, no app.
 
-**Live:** [pladuk.online](https://pladuk.online)
+| Share one link | Everyone edits live | Fair split with VAT |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/01-room.jpg" width="240" alt="Room screen with a QR code and three members joined" /> | <img src="docs/screenshots/02-bill.jpg" width="240" alt="Bill editor with scanned dishes, who shares each dish, and another member's live cursor" /> | <img src="docs/screenshots/03-totals.jpg" width="240" alt="Service charge, VAT, total and what each person pays" /> |
+| **Pay by PromptPay QR** | **Track who has paid** | **All settled** |
+| <img src="docs/screenshots/04-pay.jpg" width="240" alt="A friend's screen with a PromptPay QR for their exact share" /> | <img src="docs/screenshots/05-tracking.jpg" width="240" alt="The payer's tracking screen with unpaid, claimed and confirmed members" /> | <img src="docs/screenshots/06-settled.jpg" width="240" alt="All settled screen" /> |
+
+One person scans the receipt and the app reads every dish, VAT and service charge. Each person picks what they ate and pays their exact share by PromptPay QR. The app checks the transfer slip and reminds late payers on LINE.
+
+We built it as a team of seven for the Software Engineering capstone at Chulalongkorn University (ISE), from February to May 2026. I was the lead developer: I designed the architecture and wrote the frontend, backend and deployment, 570+ commits in the ten weeks of the capstone.
 
 ## Why we built it
 
@@ -20,9 +28,16 @@ The existing options didn't fit how we actually pay. Some need every friend to i
 4. Each person sees their share with VAT and service charge already included, and pays by PromptPay QR.
 5. The app checks the transfer slip and marks the payment. People who haven't paid get a reminder.
 
-## The hard part
+## Real-time collaboration (the hard part)
 
-The hardest part was the user experience, which surprised me. If one person has to enter everything, everyone else stands outside the restaurant waiting. So the bill is real-time: the whole table works on it at once, like a shared board, and every change shows up on every phone. That is what `apps/party` is for.
+The hardest part was making the bill live. If one person has to enter everything, everyone else waits. So the whole table had to be able to work on the same bill at the same moment without ending up with different versions of it.
+
+- **One live room per bill.** Each bill has its own WebSocket room (`apps/party`, PartyServer on Cloudflare Workers). The room holds the current state of the bill: sections, items and who shares each item.
+- **The server is the single source of truth.** Phones never send their own copy of the bill. They send small intents such as "add this item" or "give Mint one more share". The room applies them one at a time and broadcasts the new state to everyone, so two people editing at once can't leave the table with different bills.
+- **Presence and live cursors.** You see who else is in the bill and where their cursor is.
+- **Late joiners catch up at once.** A phone that connects halfway through gets the full current state on connect.
+- **The API talks to the room too.** When the backend finalizes a bill or confirms a payment, it pushes that event into the room with a shared secret, and every phone moves to the next screen together.
+- **Locking.** Once the payer finalizes, the room rejects further edits until the bill is reopened.
 
 Third-party login and LINE notifications were also hard, mostly because the documentation is thin.
 
