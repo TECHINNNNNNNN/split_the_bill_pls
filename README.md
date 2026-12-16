@@ -4,7 +4,7 @@ A bill-splitting web app designed for Thai users. One person scans the receipt, 
 
 We built it as a team of seven for the Software Engineering capstone at Chulalongkorn University (ISE), from February to May 2026. I was the lead developer: I designed the architecture and wrote the frontend, backend and deployment.
 
-> **Status:** the app ran in production for the capstone and demo day. The backend is switched off right now to save hosting costs, so there is no live demo at the moment.
+**Live:** [pladuk.online](https://pladuk.online)
 
 ## Why we built it
 
@@ -46,12 +46,12 @@ A TypeScript monorepo (pnpm and Turborepo).
 |---|---|
 | `apps/web` | Next.js frontend |
 | `apps/server` | Hono API on Node.js, Drizzle ORM, PostgreSQL on Neon, better-auth. A second process runs the reminder scheduler. |
-| `apps/party` | PartyKit server that holds the live state of each bill |
+| `apps/party` | Real-time server (PartyServer on Cloudflare Workers) that holds the live state of each bill |
 | `packages/shared` | Zod schemas and the split calculation, used by both web and server |
 
 The database has 17 tables and three read-only views. The schema diagram is in [`docs/schema-diagram.png`](docs/schema-diagram.png).
 
-The API ran on Fly.io in Singapore as two processes from one image: the HTTP server and the reminder scheduler. Keeping them apart means a busy reminder run can't slow down user requests.
+The API runs on Fly.io in Singapore as two processes from one image: the HTTP server and the reminder scheduler. Keeping them apart means a busy reminder run can't slow down user requests.
 
 ## Running it locally
 

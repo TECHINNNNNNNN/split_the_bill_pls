@@ -1,0 +1,13 @@
+{
+  // Real-time server for PlaDuk. Runs on Cloudflare Workers with PartyServer.
+  // (The hosted PartyKit platform shut down in October 2026.)
+  "name": "pladuk-party",
+  "main": "src/server.ts",
+  "compatibility_date": "2025-06-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    // The binding must stay "Main": clients connect to /parties/main/:room
+    "bindings": [{ "name": "Main", "class_name": "RoomParty" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomParty"] }]
+}

@@ -28,14 +28,13 @@ primary_region = 'sin'
   min_machines_running = 1
   processes = ["app"]
 
-# User-facing API runs on a dedicated CPU for demo-day predictability —
-# no noisy-neighbor contention with other Fly tenants.
-# After the demo, downgrade back to shared-cpu-2x / 1024mb to save cost.
+# User-facing API on shared-cpu-2x / 1024mb.
+# Demo day ran on performance-1x / 2gb; downgraded afterwards to save cost.
 [[vm]]
   processes = ["app"]
-  memory = '2gb'
-  cpu_kind = 'performance'
-  cpus = 1
+  memory = '1gb'
+  cpu_kind = 'shared'
+  cpus = 2
 
 # Scheduler can stay small — only runs work every 15 min.
 [[vm]]

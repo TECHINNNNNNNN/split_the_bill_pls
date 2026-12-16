@@ -1,4 +1,9 @@
-import type * as Party from "partykit/server"
+import { routePartykitRequest, Server, type Connection } from "partyserver"
+
+type Env = {
+  Main: DurableObjectNamespace<RoomParty>
+  PARTYKIT_AUTH_TOKEN?: string
+}
 
 // ─── Collaborative bill types ───
 
@@ -84,13 +89,11 @@ function createSection(id: string, name: string): CollabSection {
   }
 }
 
-export default class RoomParty implements Party.Server {
+export class RoomParty extends Server<Env> {
   sections: Map<string, CollabSection> = new Map()
   locked = false
   // Presence: connection.id → { memberId, displayName }
   presenceMap: Map<string, { memberId: string; displayName: string }> = new Map()
-
-  constructor(readonly room: Party.Room) {}
 
   private ensureDefaultSection(): CollabSection {
     let section = this.sections.get(DEFAULT_SECTION_ID)
@@ -108,9 +111,9 @@ export default class RoomParty implements Party.Server {
   }
 
   // New connection: send current state so late joiners are in sync
-  onConnect(conn: Party.Connection) {
+  onConnect(conn: Connection) {
     this.ensureDefaultSection()
-    conn.send(JSON.stringify({ type: "connected", data: { roomId: this.room.id } }))
+    conn.send(JSON.stringify({ type: "connected", data: { roomId: this.name } }))
     conn.send(JSON.stringify({
       type: "items:sync",
       data: { sections: this.getSectionsList(), locked: this.locked },
@@ -123,11 +126,11 @@ export default class RoomParty implements Party.Server {
   }
 
   // Connection closed: clean up presence and notify others
-  onClose(conn: Party.Connection) {
+  onClose(conn: Connection) {
     const presence = this.presenceMap.get(conn.id)
     if (presence) {
       this.presenceMap.delete(conn.id)
-      this.room.broadcast(JSON.stringify({
+      this.broadcast(JSON.stringify({
         type: "cursor:remove",
         data: { memberId: presence.memberId },
       }))
@@ -136,7 +139,8 @@ export default class RoomParty implements Party.Server {
   }
 
   // WebSocket messages from clients (collaborative editing + presence)
-  onMessage(message: string, sender: Party.Connection) {
+  onMessage(sender: Connection, message: string | ArrayBuffer | ArrayBufferView) {
+    if (typeof message !== "string") return
     let msg: ClientMessage
     try {
       msg = JSON.parse(message)
@@ -154,14 +158,14 @@ export default class RoomParty implements Party.Server {
       }
       case "cursor:move": {
         // Relay to all EXCEPT sender
-        this.room.broadcast(JSON.stringify({
+        this.broadcast(JSON.stringify({
           type: "cursor:move",
           data: msg.data,
         }), [sender.id])
         return
       }
       case "cursor:leave": {
-        this.room.broadcast(JSON.stringify({
+        this.broadcast(JSON.stringify({
           type: "cursor:remove",
           data: { memberId: msg.data.memberId },
         }), [sender.id])
@@ -312,14 +316,14 @@ export default class RoomParty implements Party.Server {
 
   // HTTP POST from the Hono server after a mutation.
   // Validates the shared secret, then broadcasts to all WebSocket clients.
-  async onRequest(req: Party.Request) {
+  async onRequest(req: Request) {
     if (req.method !== "POST") {
       return new Response("Method not allowed", { status: 405 })
     }
 
     // Validate shared secret
     const authHeader = req.headers.get("Authorization")
-    const expectedToken = this.room.env.PARTYKIT_AUTH_TOKEN as string | undefined
+    const expectedToken = this.env.PARTYKIT_AUTH_TOKEN
 
     if (expectedToken && authHeader !== `Bearer ${expectedToken}`) {
       return new Response("Unauthorized", { status: 401 })
@@ -347,7 +351,7 @@ export default class RoomParty implements Party.Server {
       // Not JSON, just relay
     }
 
-    this.room.broadcast(message)
+    this.broadcast(message)
 
     return new Response("OK", { status: 200 })
   }
@@ -365,7 +369,7 @@ export default class RoomParty implements Party.Server {
   }
 
   private broadcastItems() {
-    this.room.broadcast(JSON.stringify({
+    this.broadcast(JSON.stringify({
       type: "items:sync",
       data: { sections: this.getSectionsList(), locked: this.locked },
     }))
@@ -381,11 +385,15 @@ export default class RoomParty implements Party.Server {
   }
 
   private broadcastPresence() {
-    this.room.broadcast(JSON.stringify({
+    this.broadcast(JSON.stringify({
       type: "presence:sync",
       data: { users: this.getPresenceList() },
     }))
   }
 }
 
-RoomParty satisfies Party.Worker
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    return (await routePartykitRequest(request, env)) || new Response("Not Found", { status: 404 })
+  },
+} satisfies ExportedHandler<Env>
